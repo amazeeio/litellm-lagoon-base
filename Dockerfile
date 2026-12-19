@@ -1,9 +1,14 @@
 # LITELLM_IMAGE: ghcr.io/berriai/litellm (Lagoon/docker-compose) or
-# ghcr.io/berriai/litellm-database (helm chart default). Both are alpine,
-# run as root, and ship litellm in site-packages, so patching is identical.
+# ghcr.io/berriai/litellm-database (helm chart default). Both are alpine
+# and ship litellm in site-packages, so patching is identical.
 ARG LITELLM_IMAGE=ghcr.io/berriai/litellm
 ARG LITELLM_VERSION=v1.108.30
 FROM ${LITELLM_IMAGE}:${LITELLM_VERSION}
+
+# Newer upstream releases run as a non-root user, which cannot remove
+# /tmp/patch or the enterprise code below. The final image drops back to
+# USER 10000 at the end.
+USER root
 
 # 1. Strip the proprietary enterprise code (enterprise/LICENSE.md forbids
 #    redistribution without a BerriAI subscription; everything else is MIT,
@@ -23,8 +28,8 @@ FROM ${LITELLM_IMAGE}:${LITELLM_VERSION}
 COPY patch/ /tmp/patch/
 RUN set -e; \
     cd "$(python -c 'import site; print(site.getsitepackages()[0])')"; \
-    rm -rf /app/enterprise litellm_enterprise litellm_enterprise-*.dist-info; \
-    python -c 'import importlib.util; assert importlib.util.find_spec("litellm_enterprise") is None, "litellm_enterprise still importable"'; \
+    rm -rf /app/enterprise litellm_enterprise litellm_enterprise-*.dist-info litellm/enterprise; \
+    python -c 'import importlib.util; assert importlib.util.find_spec("litellm_enterprise") is None, "litellm_enterprise still importable"; assert importlib.util.find_spec("litellm.enterprise") is None, "litellm.enterprise still importable"'; \
     if ls /tmp/patch/*.patch >/dev/null 2>&1; then \
         apk add --no-cache git; \
         for p in /tmp/patch/*.patch; do \
